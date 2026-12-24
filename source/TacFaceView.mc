@@ -12,7 +12,7 @@ import Toybox.WatchUi;
 //! ~100 clipped to the square, with the round sub-window cut out of the top
 //! right, so only rows 75..133 are full width:
 //!
-//!   top-left    sunrise and sunset
+//!   top-left    a second clock for another time zone; sunrise and sunset
 //!   sub-window  the Moon as it looks tonight, and how much of it is lit
 //!   middle band time (24 h) | weekday, seconds, date, time zone
 //!   bottom      pressure curve + figure + 3 h tendency
@@ -37,7 +37,8 @@ class TacFaceView extends WatchUi.WatchFace {
 
     private var _data as FieldData;
     private var _awake as Boolean = true;
-    private var _zulu as Boolean = false;
+    //! UTC offset of the second clock, minutes.
+    private var _zone2 as Number = 480;
 
     private var _lbl as FontResource;   // 6x10, units
     private var _val as FontResource;   // 7x14 bold, values
@@ -81,7 +82,7 @@ class TacFaceView extends WatchUi.WatchFace {
         var light = Settings.isOn(Settings.LIGHT);
         _fg = light ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE;
         _bg = light ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK;
-        _zulu = Settings.isOn(Settings.ZULU);
+        _zone2 = Settings.secondZone();
         _data.setAmbient(Settings.isOn(Settings.AMBIENT));
     }
 
@@ -116,23 +117,45 @@ class TacFaceView extends WatchUi.WatchFace {
         dc.drawLine(0, 75, 176, 75);
         dc.drawLine(0, 133, 176, 133);
 
+        var date = Gregorian.info(now, Time.FORMAT_SHORT);
+        drawElsewhere(dc, clock, date);
         drawSun(dc);
         drawMoon(dc);
-        drawClock(dc, clock, now);
+        drawClock(dc, clock, date);
         drawGround(dc);
         trace(d, _awake, clock);
     }
 
+    // ---------------------------------------------------------- elsewhere
+
+    //! Top-left, upper part: the time in a second zone, under its UTC
+    //! offset - and its weekday, whenever that differs from the local one.
+    private function drawElsewhere(dc as Dc, clock as System.ClockTime, date as Gregorian.Info) as Void {
+        var offset = _zone2 * 60;
+        var there = Fmt.elsewhere(clock.hour * 60 + clock.min, _data.zone, offset);
+
+        var label = Fmt.zone(offset);
+        if (there[1] != 0) {
+            var day = DAYS[((date.day_of_week as Number) - 1 + there[1] + 7) % 7];
+            // the row is narrow up here: a long offset gives up its "UTC"
+            if (dc.getTextWidthInPixels(label, _val) > 42) {
+                label = label.substring(3, label.length());
+            }
+            label = label + " " + day;
+        }
+        dc.drawText(63, 6, _val, label, CENTER);
+        dc.drawText(63, 14, Graphics.FONT_NUMBER_MILD, Fmt.hhmm(there[0]), CENTER);
+    }
+
     // ---------------------------------------------------------------- sun
 
-    //! Top-left: sunrise over sunset, in figures large enough to read at
-    //! arm's length.
+    //! Top-left, lower part: sunrise and sunset side by side.
     private function drawSun(dc as Dc) as Void {
         var d = _data;
-        dc.drawText(20, 16, _ico, "A", LEFT);
-        dc.drawText(40, 4, Graphics.FONT_NUMBER_MILD, Fmt.hhmm(d.sunrise), LEFT);
-        dc.drawText(20, 45, _ico, "B", LEFT);
-        dc.drawText(40, 33, Graphics.FONT_NUMBER_MILD, Fmt.hhmm(d.sunset), LEFT);
+        dc.drawText(5, 51, _ico, "A", LEFT);
+        dc.drawText(20, 51, _val, Fmt.hhmm(d.sunrise), LEFT);
+        dc.drawText(57, 51, _ico, "B", LEFT);
+        dc.drawText(72, 51, _val, Fmt.hhmm(d.sunset), LEFT);
     }
 
     // --------------------------------------------------------------- moon
@@ -183,11 +206,10 @@ class TacFaceView extends WatchUi.WatchFace {
     // -------------------------------------------------------------- clock
 
     //! Middle band: the time, with weekday, date and time zone beside it.
-    private function drawClock(dc as Dc, clock as System.ClockTime, now as Time.Moment) as Void {
+    private function drawClock(dc as Dc, clock as System.ClockTime, g as Gregorian.Info) as Void {
         dc.drawText(2, 74, Graphics.FONT_NUMBER_THAI_HOT,
             clock.hour.format("%02d") + ":" + clock.min.format("%02d"), LEFT);
 
-        var g = Gregorian.info(now, Time.FORMAT_SHORT);
         dc.drawText(108, 76, _val, DAYS[(g.day_of_week as Number) - 1], LEFT);
         if (_awake) {
             dc.drawText(173, 76, _val, ":" + clock.sec.format("%02d"), RIGHT);
@@ -197,9 +219,7 @@ class TacFaceView extends WatchUi.WatchFace {
         var dx = 107 + dc.getTextWidthInPixels(day, Graphics.FONT_NUMBER_MILD) + 4;
         dc.drawText(dx, 100, _val, MONTHS[(g.month as Number) - 1], LEFT);
 
-        var zone = _data.zone;
-        dc.drawText(108, 114, _val,
-            _zulu ? Fmt.zulu(clock.hour * 60 + clock.min, zone) : Fmt.zone(zone), LEFT);
+        dc.drawText(108, 114, _val, Fmt.zone(_data.zone), LEFT);
     }
 
     // ------------------------------------------------------------- ground

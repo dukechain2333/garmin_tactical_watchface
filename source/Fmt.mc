@@ -28,15 +28,23 @@ module Fmt {
         return s;
     }
 
-    //! UTC ("Zulu") time as a military time group, e.g. "0456Z".
-    //! @param local  minutes after local midnight
-    //! @param offset local time minus UTC, seconds
-    function zulu(local as Number, offset as Number) as String {
-        var m = (local - offset / 60) % 1440;
-        if (m < 0) {
-            m += 1440;
+    //! The time of day in another zone.
+    //! @param local minutes after local midnight
+    //! @param zone  local time minus UTC, seconds
+    //! @param other the other zone's time minus UTC, seconds
+    //! @return [minutes after midnight there, days ahead (+) or behind (-)]
+    function elsewhere(local as Number, zone as Number, other as Number) as [Number, Number] {
+        var m = local + (other - zone) / 60;
+        var days = 0;
+        while (m >= 1440) {
+            m -= 1440;
+            days += 1;
         }
-        return (m / 60).format("%02d") + (m % 60).format("%02d") + "Z";
+        while (m < 0) {
+            m += 1440;
+            days -= 1;
+        }
+        return [m, days];
     }
 
     //! Icon-font glyph for a three-hour pressure change in hPa: level below

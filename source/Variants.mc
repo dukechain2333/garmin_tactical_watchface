@@ -38,7 +38,7 @@ function keepsState() as Boolean {
 (:demo)
 function applyDemo(d as FieldData, clock as System.ClockTime) as Void {
     var scene = clock.sec / 20;
-    d.zone = 28800;
+    d.zone = -21600;
     d.moon = (scene == 1) ? 0.08 : 0.36;
     d.battPct = 64.0;
     d.charging = false;

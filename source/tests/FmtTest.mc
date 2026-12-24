@@ -24,22 +24,27 @@ function testHhmm(logger as Logger) as Boolean {
         && Fmt.hhmm(453).equals("07:33") && Fmt.hhmm(1439).equals("23:59");
 }
 
-//! Zulu time is the local time minus the zone offset, wrapped into a day.
+//! The second clock: local time shifted by the difference between the two
+//! zones, with the number of days it runs ahead or behind.
 (:test)
-function testZulu(logger as Logger) as Boolean {
-    // minutes after local midnight, zone offset in seconds, expected group
+function testElsewhere(logger as Logger) as Boolean {
+    // minutes after local midnight, local offset (s), other offset (s),
+    // expected minutes there, expected day shift
     var cases = [
-        [22 * 60 + 56, -21600, "0456Z"],     // 22:56 at UTC-6 is 04:56 next day
-        [30, 28800, "1630Z"],                // 00:30 at UTC+8 is 16:30 the day before
-        [5 * 60 + 45, 20700, "0000Z"],       // 05:45 at UTC+5:45
-        [12 * 60, 0, "1200Z"],
-        [23 * 60 + 59, -43200, "1159Z"]
+        [23 * 60 + 46, -21600, 28800, 13 * 60 + 46, 1],     // Chicago 23:46 -> Beijing 13:46 next day
+        [8 * 60, -21600, 28800, 22 * 60, 0],                // 08:00 -> 22:00 the same day
+        [9 * 60 + 30, 28800, -21600, 19 * 60 + 30, -1],     // Beijing 09:30 -> Chicago 19:30 the day before
+        [12 * 60, 0, 0, 12 * 60, 0],
+        [6 * 60, 3600, 20700, 10 * 60 + 45, 0],             // Paris 06:00 -> Kathmandu 10:45
+        [23 * 60, -43200, 50400, 60, 2],                    // UTC-12 23:00 -> UTC+14, two days on
+        [30, 50400, -43200, 22 * 60 + 30, -2]
     ];
     var ok = true;
     for (var i = 0; i < cases.size(); i++) {
-        var got = Fmt.zulu(cases[i][0] as Number, cases[i][1] as Number);
-        if (!got.equals(cases[i][2])) {
-            logger.error(cases[i][0] + " min at " + cases[i][1] + " s -> " + got + ", expected " + cases[i][2]);
+        var c = cases[i];
+        var got = Fmt.elsewhere(c[0] as Number, c[1] as Number, c[2] as Number);
+        if (got[0] != c[3] || got[1] != c[4]) {
+            logger.error("case " + i + ": got " + got + ", expected " + c[3] + " / " + c[4]);
             ok = false;
         }
     }
