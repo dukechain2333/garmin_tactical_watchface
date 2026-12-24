@@ -23,6 +23,15 @@ Garmin **Instinct 2X Solar / Solar Tactical** 的多功能表盘（Connect IQ，
 
 趋势箭头：3 小时变化小于 0.5 hPa 为 `→`，0.5–1.6 为 `↗ ↘`，超过 1.6 为 `↑ ↓`。
 
+## 设置
+
+侧载的表盘没法在手机上配置，所以两个选项做在手表上：选表盘时进入 **Customize**。
+
+| 选项 | 取值 | 默认 |
+| --- | --- | --- |
+| Theme | Dark（黑底白字）/ Light（白底黑字） | Dark |
+| Pressure | Sea level（海平面气压）/ Ambient（实测气压） | Sea level |
+
 ## 安装到手表
 
 手表用 USB 连上电脑后：
@@ -89,6 +98,7 @@ source/
   FieldData.mc          数据采集与缓存
   Astro.mc              日出日落、月相
   Fmt.mc                文本格式化
+  Settings.mc           手表端设置菜单
   Variants.mc           演示 / 诊断构建的钩子
   tests/                单元测试
 resources/              字符串、图标、字体（字体由脚本生成）
@@ -113,6 +123,7 @@ X11 misc-fixed 位图字体（6x10 和 7x14 粗体），加上几个自绘图标
 
 ## 验证状态
 
-- 模拟器（Instinct 2X Solar，CIQ 3.4.3）：布局、休眠 / 抬腕切换、缺数据和极端值、
-  11 项单元测试均已通过。
+- 模拟器（Instinct 2X Solar，CIQ 3.4.3）：布局、休眠 / 抬腕切换、两种主题、缺数据和
+  极端值、13 项单元测试均已通过。设置菜单能打开，开关的存取由单元测试覆盖，但没有在
+  模拟器里逐项手动点过。
 - 真机：尚未完成。罗盘在真机上的刷新情况需要用 `make install-diag` 的日志确认。

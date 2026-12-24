@@ -59,6 +59,9 @@ class FieldData {
     //! True when the observer is south of the equator (the Moon looks mirrored).
     var southern as Boolean = false;
 
+    //! Show the pressure as measured instead of reduced to sea level.
+    private var _ambient as Boolean = false;
+
     private var _lat as Float? = null;
     private var _lon as Float? = null;
     private var _savedLat as Float = 999.0;
@@ -82,6 +85,14 @@ class FieldData {
             _savedLat = lat;
             _savedLon = lon;
             southern = lat < 0;
+        }
+    }
+
+    //! Choose between sea-level (false) and ambient (true) pressure.
+    function setAmbient(on as Boolean) as Void {
+        if (on != _ambient) {
+            _ambient = on;
+            _baroAt = 0;    // recompute on the next refresh
         }
     }
 
@@ -121,11 +132,13 @@ class FieldData {
             }
         }
 
+        // the live reading for the chosen kind of pressure, if the watch has one
+        var live = _ambient ? amb : msl;
         if (due(now, _baroAt, 300)) {
             _baroAt = now;
-            updateBaro(msl, amb);
-        } else if (msl != null) {
-            pressure = msl / 100.0;
+            updateBaro(live, msl, amb);
+        } else if (live != null) {
+            pressure = live / 100.0;
         }
 
         if (due(now, _moonAt, 1800)) {
@@ -213,7 +226,10 @@ class FieldData {
     }
 
     //! Rebuild the pressure graph and the three-hour tendency.
-    private function updateBaro(msl as Float?, amb as Float?) as Void {
+    //! @param live the current reading of the kind being shown, if any
+    //! @param msl  sea-level pressure, Pa
+    //! @param amb  ambient pressure, Pa
+    private function updateBaro(live as Float?, msl as Float?, amb as Float?) as Void {
         trend = null;
         clearGraph();
         var newest = null;
@@ -277,7 +293,7 @@ class FieldData {
             }
         }
 
-        var now = (msl != null) ? msl : ((amb != null) ? amb : newest);
+        var now = (live != null) ? live : ((amb != null) ? amb : newest);
         pressure = (now != null) ? now / 100.0 : null;
 
         if (newest != null && reference != null && refAge >= 1800) {
@@ -285,7 +301,7 @@ class FieldData {
             // When the history holds station pressure (its newest sample sits
             // nearer the ambient reading than the sea-level one), express the
             // change at sea level so it matches the figure shown beside it.
-            if (msl != null && amb != null && amb > 0 && absf(newest - amb) < absf(newest - msl)) {
+            if (!_ambient && msl != null && amb != null && amb > 0 && absf(newest - amb) < absf(newest - msl)) {
                 d = d * msl / amb;
             }
             trend = d;

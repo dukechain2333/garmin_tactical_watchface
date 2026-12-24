@@ -65,6 +65,14 @@ class TacFaceView extends WatchUi.WatchFace {
         }
     }
 
+    //! Shown, or shown again after the settings menu: pick up the settings.
+    function onShow() as Void {
+        var light = Settings.isOn(Settings.LIGHT);
+        _fg = light ? Graphics.COLOR_BLACK : Graphics.COLOR_WHITE;
+        _bg = light ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK;
+        _data.setAmbient(Settings.isOn(Settings.AMBIENT));
+    }
+
     //! Wrist raised: the system now redraws once a second for a few seconds.
     function onExitSleep() as Void {
         _awake = true;
@@ -123,7 +131,15 @@ class TacFaceView extends WatchUi.WatchFace {
         var w = 64;
         dc.drawRectangle(x, y, w + 1, 7);
         dc.fillRectangle(x + 2, y + 2, Math.round((w - 3) * d.moon).toNumber(), 3);
-        var marks = d.southern ? "JMLKJ" : "JKLMJ";
+        // Glyphs J K L M are ring, right half, disc, left half.  "Lit" must
+        // be the light colour, so the set is swapped on the light theme, and
+        // mirrored south of the equator.
+        var marks;
+        if (_fg == Graphics.COLOR_WHITE) {
+            marks = d.southern ? "JMLKJ" : "JKLMJ";
+        } else {
+            marks = d.southern ? "LKJML" : "LMJKL";
+        }
         for (var i = 0; i < 5; i++) {
             var mx = x + i * w / 4;
             dc.drawLine(mx, y + 7, mx, y + 9);
@@ -269,7 +285,10 @@ class TacFaceView extends WatchUi.WatchFace {
     //! @param phase    position in the cycle, 0..1
     //! @param southern mirror for observers south of the equator
     private function drawMoon(dc as Dc, cx as Number, cy as Number, r as Number, phase as Float, southern as Boolean) as Void {
-        dc.drawCircle(cx, cy, r);
+        // the Moon is a dark disc with a bright part whatever the theme
+        dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(cx, cy, r);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         var k = Math.cos(phase * 2 * Math.PI);
         var waxing = phase < 0.5;
         if (southern) {
@@ -286,5 +305,7 @@ class TacFaceView extends WatchUi.WatchFace {
                 dc.fillRectangle(cx + x0, cy + dy, x1 - x0 + 1, 1);
             }
         }
+        dc.setColor(_fg, Graphics.COLOR_TRANSPARENT);
+        dc.drawCircle(cx, cy, r);
     }
 }
