@@ -1,0 +1,4 @@
+project.manifest = manifest.xml
+
+# Normal build: live sensor data, no logging.
+base.excludeAnnotations = demo;diag

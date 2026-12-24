@@ -1,0 +1,4 @@
+project.manifest = manifest.xml
+
+# Diagnostic build: live data plus a trace in GARMIN/APPS/LOGS/<name>.TXT.
+base.excludeAnnotations = demo;nodiag

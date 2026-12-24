@@ -1,0 +1,5 @@
+project.manifest = manifest.xml
+
+# Demo build for simulator screenshots: sensor readings are replaced by a
+# fixed, believable scene.  Never install this one on a watch.
+base.excludeAnnotations = nodemo;diag
