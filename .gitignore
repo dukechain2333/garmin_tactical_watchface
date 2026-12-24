@@ -9,9 +9,10 @@ developer_key*
 *.pem
 *.der
 
-# OS / editor
+# OS / editor / interpreter caches
 .DS_Store
 .vscode/
+__pycache__/
 
 # Local scratch
 tmp/

@@ -3,7 +3,7 @@ import Toybox.Lang;
 import Toybox.WatchUi;
 
 //! On-watch settings.  A sideloaded face cannot be configured from the
-//! phone, so the two choices it offers live in a menu on the watch itself
+//! phone, so the few choices it offers live in a menu on the watch itself
 //! (Watch Face > TacFace > Customize) and are kept in Application.Storage.
 module Settings {
 
@@ -12,6 +12,9 @@ module Settings {
     //! Storage key: true to show the pressure as measured rather than
     //! reduced to sea level.
     const AMBIENT = "amb";
+
+    //! Storage key: true to show UTC ("Zulu") time in place of the UTC offset.
+    const ZULU = "zulu";
 
     //! Read a switch; anything not stored yet counts as off.
     function isOn(key as String) as Boolean {
@@ -26,6 +29,8 @@ module Settings {
             { :enabled => "Light", :disabled => "Dark" }, LIGHT, isOn(LIGHT), null));
         m.addItem(new WatchUi.ToggleMenuItem("Pressure",
             { :enabled => "Ambient", :disabled => "Sea level" }, AMBIENT, isOn(AMBIENT), null));
+        m.addItem(new WatchUi.ToggleMenuItem("Zone line",
+            { :enabled => "Zulu time", :disabled => "UTC offset" }, ZULU, isOn(ZULU), null));
         return m;
     }
 }

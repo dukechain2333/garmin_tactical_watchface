@@ -26,15 +26,18 @@ function testSettingsSwitch(logger as Logger) as Boolean {
     return ok;
 }
 
-//! The menu offers both switches, each reflecting what is stored.
+//! The menu offers every switch, each reflecting what is stored.
 (:test)
 function testSettingsMenu(logger as Logger) as Boolean {
     Application.Storage.setValue(Settings.LIGHT, true);
     Application.Storage.deleteValue(Settings.AMBIENT);
+    Application.Storage.deleteValue(Settings.ZULU);
     var menu = Settings.menu();
     var light = menu.getItem(menu.findItemById(Settings.LIGHT));
     var ambient = menu.getItem(menu.findItemById(Settings.AMBIENT));
+    var zulu = menu.getItem(menu.findItemById(Settings.ZULU));
     Application.Storage.deleteValue(Settings.LIGHT);
     return (light instanceof WatchUi.ToggleMenuItem) && light.isEnabled()
-        && (ambient instanceof WatchUi.ToggleMenuItem) && !ambient.isEnabled();
+        && (ambient instanceof WatchUi.ToggleMenuItem) && !ambient.isEnabled()
+        && (zulu instanceof WatchUi.ToggleMenuItem) && !zulu.isEnabled();
 }

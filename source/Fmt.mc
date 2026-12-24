@@ -5,8 +5,6 @@ import Toybox.Math;
 //! unit tested.
 module Fmt {
 
-    const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-
     //! Minutes after midnight as HH:MM, or dashes when unknown.
     function hhmm(m as Number?) as String {
         if (m == null) {
@@ -30,18 +28,15 @@ module Fmt {
         return s;
     }
 
-    //! Heading in radians (any range) as whole degrees 0..359.
-    function degrees(heading as Float) as Number {
-        var deg = Math.round(Math.toDegrees(heading)).toNumber() % 360;
-        if (deg < 0) {
-            deg += 360;
+    //! UTC ("Zulu") time as a military time group, e.g. "0456Z".
+    //! @param local  minutes after local midnight
+    //! @param offset local time minus UTC, seconds
+    function zulu(local as Number, offset as Number) as String {
+        var m = (local - offset / 60) % 1440;
+        if (m < 0) {
+            m += 1440;
         }
-        return deg;
-    }
-
-    //! Eight-point compass name for a heading in whole degrees 0..359.
-    function point(deg as Number) as String {
-        return POINTS[((deg * 2 + 45) / 90) % 8];
+        return (m / 60).format("%02d") + (m % 60).format("%02d") + "Z";
     }
 
     //! Icon-font glyph for a three-hour pressure change in hPa: level below

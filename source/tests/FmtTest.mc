@@ -1,5 +1,4 @@
 import Toybox.Lang;
-import Toybox.Math;
 import Toybox.Test;
 
 (:test)
@@ -25,31 +24,22 @@ function testHhmm(logger as Logger) as Boolean {
         && Fmt.hhmm(453).equals("07:33") && Fmt.hhmm(1439).equals("23:59");
 }
 
-//! Headings arrive in radians and may be negative (-pi..pi) or beyond 2*pi.
+//! Zulu time is the local time minus the zone offset, wrapped into a day.
 (:test)
-function testDegrees(logger as Logger) as Boolean {
-    var cases = [[0.0, 0], [1.5708, 90], [3.14159, 180], [-1.5708, 270], [-0.0087, 0], [6.2831, 0], [-3.1, 182], [7.0, 41]];
+function testZulu(logger as Logger) as Boolean {
+    // minutes after local midnight, zone offset in seconds, expected group
+    var cases = [
+        [22 * 60 + 56, -21600, "0456Z"],     // 22:56 at UTC-6 is 04:56 next day
+        [30, 28800, "1630Z"],                // 00:30 at UTC+8 is 16:30 the day before
+        [5 * 60 + 45, 20700, "0000Z"],       // 05:45 at UTC+5:45
+        [12 * 60, 0, "1200Z"],
+        [23 * 60 + 59, -43200, "1159Z"]
+    ];
     var ok = true;
     for (var i = 0; i < cases.size(); i++) {
-        var got = Fmt.degrees(cases[i][0] as Float);
-        if (got != cases[i][1]) {
-            logger.error(cases[i][0] + " rad -> " + got + ", expected " + cases[i][1]);
-            ok = false;
-        }
-    }
-    return ok;
-}
-
-//! Each compass point owns the 45 degrees centred on it.
-(:test)
-function testPoint(logger as Logger) as Boolean {
-    var cases = [[0, "N"], [22, "N"], [23, "NE"], [45, "NE"], [67, "NE"], [68, "E"], [90, "E"], [135, "SE"],
-                 [180, "S"], [225, "SW"], [270, "W"], [292, "W"], [293, "NW"], [337, "NW"], [338, "N"], [359, "N"]];
-    var ok = true;
-    for (var i = 0; i < cases.size(); i++) {
-        var got = Fmt.point(cases[i][0] as Number);
-        if (!got.equals(cases[i][1])) {
-            logger.error(cases[i][0] + " deg -> " + got + ", expected " + cases[i][1]);
+        var got = Fmt.zulu(cases[i][0] as Number, cases[i][1] as Number);
+        if (!got.equals(cases[i][2])) {
+            logger.error(cases[i][0] + " min at " + cases[i][1] + " s -> " + got + ", expected " + cases[i][2]);
             ok = false;
         }
     }

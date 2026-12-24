@@ -1,7 +1,6 @@
 import Toybox.Activity;
 import Toybox.Application;
 import Toybox.Lang;
-import Toybox.Math;
 import Toybox.Position;
 import Toybox.SensorHistory;
 import Toybox.System;
@@ -10,37 +9,33 @@ import Toybox.Weather;
 
 //! Everything the face shows apart from the clock itself.
 //!
-//! update() is called on every redraw (once a minute asleep, once a second
-//! awake) and keeps each reading as fresh as it needs to be: the heading is
-//! read every time, the pressure history every few minutes, the Sun once a
-//! day.  Every source can be missing, so every field can be null.
+//! update() is called on every redraw - once a minute asleep, once a second
+//! for a few seconds after the wrist is raised - and keeps each reading as
+//! fresh as it needs to be.  Cheap readings are taken every time.  The two
+//! sensor histories behind the pressure curve take about two seconds to
+//! read on the watch, so that is left for a moment when nobody is looking
+//! (a redraw while asleep, at most every 20 minutes), and the result is
+//! saved when the face closes so it is there again the moment it reopens.
+//! Every source can be missing, so every field can be null.
 class FieldData {
 
-    //! Number of columns in the pressure graph.
-    const GRAPH_BINS = 45;
-    //! Height of the pressure graph in pixels.
-    const GRAPH_H = 11;
-    //! Marks a graph column that has no samples.
-    const GRAPH_EMPTY = 255;
-
-    //! History window behind the graph, seconds.  The Instinct 2X keeps
-    //! 180 samples two minutes apart, i.e. exactly six hours.
-    private const GRAPH_SPAN = 21600;
-    //! Reference interval for the pressure tendency, seconds.
-    private const TREND_SPAN = 10800;
+    //! Seconds between reads of the sensor histories.
+    private const HISTORY_EVERY = 1200;
+    //! A pressure curve older than this is not worth showing.
+    private const HISTORY_STALE = 3600;
 
     //! Local time minus UTC, seconds.
     var zone as Number = 0;
-    //! Compass heading in radians, clockwise from north; null if unavailable.
-    var heading as Float? = null;
+
     //! Altitude in metres.
     var altitude as Float? = null;
-    //! Barometric pressure in hPa (reduced to sea level when the watch offers it).
+    //! Barometric pressure in hPa: sea level by default, ambient if chosen.
     var pressure as Float? = null;
-    //! Pressure change over the last three hours in hPa; null until there is
-    //! at least half an hour of history.
+    //! Pressure change over the last three hours in hPa; null until there
+    //! is at least half an hour of history.
     var trend as Float? = null;
-    //! Pressure graph: one byte per column, 0..GRAPH_H-1 or GRAPH_EMPTY.
+    //! Six-hour pressure curve: one byte per column, oldest first, each
+    //! 0..Baro.HEIGHT-1 or Baro.EMPTY.
     var graph as ByteArray;
 
     //! Battery life left, in days; null on firmware that does not report it.
@@ -59,55 +54,55 @@ class FieldData {
     //! True when the observer is south of the equator (the Moon looks mirrored).
     var southern as Boolean = false;
 
-    //! Show the pressure as measured instead of reduced to sea level.
-    private var _ambient as Boolean = false;
-
     private var _lat as Float? = null;
     private var _lon as Float? = null;
     private var _savedLat as Float = 999.0;
     private var _savedLon as Float = 999.0;
 
-    private var _sunKey as Number = -1;
+    //! Show the pressure as measured instead of reduced to sea level.
+    private var _ambient as Boolean = false;
+    //! True if the curve and its reference hold sea-level values.
+    private var _reduced as Boolean = false;
+    //! Pressure three hours ago in Pa, and how old that reference really is.
+    private var _ref as Float? = null;
+    private var _refAge as Number = 0;
+    //! Newest value of the curve in Pa, for when there is no live reading.
+    private var _last as Float? = null;
+
+    private var _bootAt as Number = 0;
+    private var _histAt as Number = 0;
+    private var _minuteAt as Number = 0;
     private var _moonAt as Number = 0;
-    private var _baroAt as Number = 0;
-    private var _locAt as Number = 0;
+    private var _sunKey as Number = -1;
 
     function initialize() {
-        graph = new [GRAPH_BINS]b;
-        clearGraph();
-        // the last known position survives restarts so sunrise and sunset
-        // are available immediately
-        var lat = Application.Storage.getValue("lat");
-        var lon = Application.Storage.getValue("lon");
-        if (lat instanceof Float && lon instanceof Float) {
-            _lat = lat;
-            _lon = lon;
-            _savedLat = lat;
-            _savedLon = lon;
-            southern = lat < 0;
-        }
+        graph = new [Baro.BINS]b;
+        clearHistory();
+        restore();
     }
 
     //! Choose between sea-level (false) and ambient (true) pressure.
     function setAmbient(on as Boolean) as Void {
         if (on != _ambient) {
             _ambient = on;
-            _baroAt = 0;    // recompute on the next refresh
+            clearHistory();
         }
     }
 
     //! Refresh whatever is due.
     //! @param now   Unix time, seconds
     //! @param clock the local clock time for the same instant
-    function update(now as Number, clock as System.ClockTime) as Void {
-        var info = Activity.getActivityInfo();
+    //! @param awake true during the once-a-second redraws after a wrist raise
+    function update(now as Number, clock as System.ClockTime, awake as Boolean) as Void {
         zone = clock.timeZoneOffset;
+        if (_bootAt == 0) {
+            _bootAt = now;
+        }
 
-        heading = null;
+        var info = Activity.getActivityInfo();
         var msl = null;
         var amb = null;
         if (info != null) {
-            heading = info.currentHeading;
             if (info.altitude != null) {
                 altitude = info.altitude;
             }
@@ -124,34 +119,118 @@ class FieldData {
         charging = (stats has :charging) && stats.charging;
         battDays = (stats has :batteryInDays) ? stats.batteryInDays : null;
 
-        if (due(now, _locAt, 60)) {
-            _locAt = now;
-            updateLocation(info, now);
+        if (due(now, _minuteAt, 60)) {
+            _minuteAt = now;
+            updateLocation(info);
             if (altitude == null) {
                 altitude = newestElevation();
             }
         }
 
-        // the live reading for the chosen kind of pressure, if the watch has one
-        var live = _ambient ? amb : msl;
-        if (due(now, _baroAt, 300)) {
-            _baroAt = now;
-            updateBaro(live, msl, amb);
-        } else if (live != null) {
-            pressure = live / 100.0;
+        // Asleep: reread the histories every 20 minutes.  Awake: only if
+        // there is still nothing to show a while after start-up, or the
+        // curve has gone stale - a redraw that stalls is worse than a
+        // curve that is a few minutes old.
+        var wait = HISTORY_EVERY;
+        if (awake) {
+            wait = (_histAt == 0) ? 15 : HISTORY_STALE;
         }
+        if (due(now, (_histAt == 0) ? _bootAt : _histAt, wait) || (!awake && _histAt == 0)) {
+            _histAt = now;
+            loadHistory(now);
+        }
+        updatePressure(msl, amb);
 
         if (due(now, _moonAt, 1800)) {
             _moonAt = now;
             moon = Astro.moonPhase(now);
         }
-
         updateSun(now, clock);
         applyDemo(self, clock);
     }
 
+    // ------------------------------------------------------------ pressure
+
+    //! Derive the figure and the tendency from the live readings.
+    private function updatePressure(msl as Float?, amb as Float?) as Void {
+        var alt = altitude;
+        var reducedNow = (amb != null && alt != null) ? Baro.toSeaLevel(amb, alt) : null;
+
+        // the current value built the same way as the curve, so that its
+        // difference to the three-hour reference means something
+        var cur = _reduced ? reducedNow : amb;
+        if (cur == null) {
+            cur = _last;
+        }
+        var ref = _ref;
+        trend = (cur != null && ref != null && _refAge >= 1800) ? (cur - ref) / 100.0 : null;
+
+        // the figure: the watch's own sea-level value when it offers one
+        var shown = cur;
+        if (!_ambient) {
+            if (msl != null) {
+                shown = msl;
+            } else if (!_reduced && reducedNow != null) {
+                shown = reducedNow;
+            }
+        }
+        pressure = (shown != null) ? shown / 100.0 : null;
+    }
+
+    //! Rebuild the pressure curve and the tendency reference from the
+    //! watch's six hours of history.
+    private function loadHistory(now as Number) as Void {
+        if (!(Toybox has :SensorHistory) || !(SensorHistory has :getPressureHistory)) {
+            return;
+        }
+        var span = new Time.Duration(Baro.BINS * Baro.BIN_SEC);
+        var series = Baro.bin(SensorHistory.getPressureHistory({ :period => span }), now);
+        _reduced = false;
+        if (!_ambient && (SensorHistory has :getElevationHistory)) {
+            var heights = Baro.bin(SensorHistory.getElevationHistory({ :period => span }), now);
+            _reduced = Baro.reduce(series, heights, altitude);
+        }
+        Baro.plot(series, graph);
+        _last = Baro.newest(series);
+        var ref = Baro.reference(series);
+        if (ref != null) {
+            _ref = ref[0];
+            _refAge = ref[1];
+        } else {
+            _ref = null;
+            _refAge = 0;
+        }
+    }
+
+    private function clearHistory() as Void {
+        for (var i = 0; i < Baro.BINS; i++) {
+            graph[i] = Baro.EMPTY;
+        }
+        _ref = null;
+        _refAge = 0;
+        _last = null;
+        _reduced = false;
+        _histAt = 0;
+    }
+
+    //! Most recent altitude from the on-board history, for when the live
+    //! reading is not available.
+    private function newestElevation() as Float? {
+        if ((Toybox has :SensorHistory) && (SensorHistory has :getElevationHistory)) {
+            var it = SensorHistory.getElevationHistory({ :period => 1 });
+            var s = (it != null) ? it.next() : null;
+            var v = (s != null) ? s.data : null;
+            if (v != null) {
+                return v.toFloat();
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------- sun and place
+
     //! Pick the freshest position the system will give a watch face.
-    private function updateLocation(info as Activity.Info?, now as Number) as Void {
+    private function updateLocation(info as Activity.Info?) as Void {
         var loc = null;
         var stamp = 0;
         if (info != null && info.currentLocation != null) {
@@ -225,108 +304,69 @@ class FieldData {
         }
     }
 
-    //! Rebuild the pressure graph and the three-hour tendency.
-    //! @param live the current reading of the kind being shown, if any
-    //! @param msl  sea-level pressure, Pa
-    //! @param amb  ambient pressure, Pa
-    private function updateBaro(live as Float?, msl as Float?, amb as Float?) as Void {
-        trend = null;
-        clearGraph();
-        var newest = null;
-        var reference = null;
-        var refAge = 0;
+    // --------------------------------------------------------- persistence
 
-        if ((Toybox has :SensorHistory) && (SensorHistory has :getPressureHistory)) {
-            var it = SensorHistory.getPressureHistory({
-                :period => new Time.Duration(GRAPH_SPAN),
-                :order => SensorHistory.ORDER_NEWEST_FIRST
-            });
-            var sum = new [GRAPH_BINS] as Array<Float>;
-            var cnt = new [GRAPH_BINS] as Array<Number>;
-            for (var i = 0; i < GRAPH_BINS; i++) {
-                sum[i] = 0.0;
-                cnt[i] = 0;
-            }
-            var t0 = 0;
-            var lo = 0.0;
-            var hi = 0.0;
-            var s = (it != null) ? it.next() : null;
-            while (s != null) {
-                var p = s.data;
-                if (p != null) {
-                    var v = p.toFloat();
-                    var when = s.when.value();
-                    if (newest == null) {
-                        newest = v;
-                        t0 = when;
-                        lo = v;
-                        hi = v;
-                    }
-                    var age = t0 - when;
-                    if (age <= TREND_SPAN + 150) {
-                        reference = v;
-                        refAge = age;
-                    }
-                    var bin = GRAPH_BINS - 1 - age * GRAPH_BINS / GRAPH_SPAN;
-                    if (bin >= 0 && bin < GRAPH_BINS) {
-                        sum[bin] += v;
-                        cnt[bin] += 1;
-                        if (v < lo) { lo = v; }
-                        if (v > hi) { hi = v; }
-                    }
-                }
-                s = it.next();
-            }
-
-            if (newest != null) {
-                // never zoom in past 2 hPa, so a calm day draws a flat line
-                var span = hi - lo;
-                if (span < 200.0) {
-                    lo -= (200.0 - span) / 2;
-                    span = 200.0;
-                }
-                for (var i = 0; i < GRAPH_BINS; i++) {
-                    if (cnt[i] > 0) {
-                        graph[i] = Math.round((sum[i] / cnt[i] - lo) / span * (GRAPH_H - 1)).toNumber();
-                    }
-                }
-            }
-        }
-
-        var now = (live != null) ? live : ((amb != null) ? amb : newest);
-        pressure = (now != null) ? now / 100.0 : null;
-
-        if (newest != null && reference != null && refAge >= 1800) {
-            var d = (newest - reference) / 100.0;
-            // When the history holds station pressure (its newest sample sits
-            // nearer the ambient reading than the sea-level one), express the
-            // change at sea level so it matches the figure shown beside it.
-            if (!_ambient && msl != null && amb != null && amb > 0 && absf(newest - amb) < absf(newest - msl)) {
-                d = d * msl / amb;
-            }
-            trend = d;
+    //! Keep the pressure curve across restarts.  The system stops a watch
+    //! face whenever the user leaves it; reading the histories again on
+    //! every return would stall the first frame.
+    function save() as Void {
+        if (_histAt > 0 && keepsState()) {
+            Application.Storage.setValue("baro", [_histAt, _ambient, _reduced, _ref, _refAge, _last]);
+            Application.Storage.setValue("curve", graph);
         }
     }
 
-    //! Most recent altitude from the on-board history, for when the live
-    //! reading is not available.
-    private function newestElevation() as Float? {
-        if ((Toybox has :SensorHistory) && (SensorHistory has :getElevationHistory)) {
-            var it = SensorHistory.getElevationHistory({ :period => 1, :order => SensorHistory.ORDER_NEWEST_FIRST });
-            var s = (it != null) ? it.next() : null;
-            var v = (s != null) ? s.data : null;
-            if (v != null) {
-                return v.toFloat();
+    private function restore() as Void {
+        // the last known position, so sunrise and sunset are there at once
+        var lat = Application.Storage.getValue("lat");
+        var lon = Application.Storage.getValue("lon");
+        if (lat instanceof Float && lon instanceof Float) {
+            _lat = lat;
+            _lon = lon;
+            _savedLat = lat;
+            _savedLon = lon;
+            southern = lat < 0;
+        }
+
+        var b = Application.Storage.getValue("baro");
+        var c = Application.Storage.getValue("curve");
+        if (!(b instanceof Array) || b.size() != 6 || !(c instanceof ByteArray) || c.size() != Baro.BINS) {
+            return;
+        }
+        var at = b[0];
+        var amb = b[1];
+        var red = b[2];
+        var ref = b[3];
+        var age = b[4];
+        var last = b[5];
+        if (!(at instanceof Number) || !(amb instanceof Boolean) || !(red instanceof Boolean) || !(age instanceof Number)) {
+            return;
+        }
+        var now = Time.now().value();
+        if (now - at > HISTORY_STALE || now < at) {
+            return;
+        }
+        // an empty curve is not worth keeping: better to read the history again
+        var empty = true;
+        for (var i = 0; i < Baro.BINS; i++) {
+            if (c[i] != Baro.EMPTY) {
+                empty = false;
+                break;
             }
         }
-        return null;
+        if (empty) {
+            return;
+        }
+        graph = c;
+        _histAt = at;
+        _ambient = amb;
+        _reduced = red;
+        _refAge = age;
+        _ref = (ref instanceof Float) ? ref : null;
+        _last = (last instanceof Float) ? last : null;
     }
 
-    private function clearGraph() as Void {
-        for (var i = 0; i < GRAPH_BINS; i++) {
-            graph[i] = GRAPH_EMPTY;
-        }
-    }
+    // -------------------------------------------------------------- helpers
 
     //! True when at least `period` seconds have passed since `last` - or
     //! when the clock has been set back, which would otherwise stall updates.
