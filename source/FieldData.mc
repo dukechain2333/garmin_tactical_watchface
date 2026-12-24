@@ -46,7 +46,8 @@ class FieldData {
     //! True while on the charger.
     var charging as Boolean = false;
 
-    //! Heart rate in beats per minute; null when the watch is not reading one.
+    //! Heart rate in beats per minute; null when the watch is not reading
+    //! one.  Kept current only while awake, which is when it is shown.
     var heartRate as Number? = null;
 
     //! Sunrise / sunset, minutes after local midnight; null without a
@@ -76,6 +77,7 @@ class FieldData {
     private var _bootAt as Number = 0;
     private var _histAt as Number = 0;
     private var _minuteAt as Number = 0;
+    private var _pulseAt as Number = 0;
     private var _moonAt as Number = 0;
     private var _sunKey as Number = -1;
 
@@ -125,18 +127,20 @@ class FieldData {
         charging = (stats has :charging) && stats.charging;
         battDays = (stats has :batteryInDays) ? stats.batteryInDays : null;
 
-        var minute = due(now, _minuteAt, 60);
-        if (minute) {
+        if (due(now, _minuteAt, 60)) {
             _minuteAt = now;
             updateLocation(info);
             if (altitude == null) {
                 altitude = newestElevation();
             }
         }
-        // the live reading when there is one, else the newest recorded sample
+        // Heart rate is only shown while awake.  The live reading when
+        // there is one; otherwise the newest recorded sample, looked up on
+        // waking and every ten seconds after that.
         if (hr != null) {
             heartRate = hr;
-        } else if (minute) {
+        } else if (awake && due(now, _pulseAt, 10)) {
+            _pulseAt = now;
             heartRate = lastHeartRate();
         }
 

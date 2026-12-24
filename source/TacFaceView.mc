@@ -14,7 +14,8 @@ import Toybox.WatchUi;
 //!
 //!   top-left    a second clock for another time zone; sunrise and sunset
 //!   sub-window  the Moon as it looks tonight, and how much of it is lit
-//!   middle band time (24 h) | weekday, seconds, date, time zone, heart rate
+//!   middle band time (24 h) | weekday, date, time zone - and, while the
+//!               wrist is raised, seconds and heart rate
 //!   bottom      pressure curve + figure + 3 h tendency
 //!               altitude, battery days
 class TacFaceView extends WatchUi.WatchFace {
@@ -205,8 +206,8 @@ class TacFaceView extends WatchUi.WatchFace {
 
     // -------------------------------------------------------------- clock
 
-    //! Middle band: the time, with weekday, date, time zone and heart rate
-    //! beside it.
+    //! Middle band: the time, with weekday, date and time zone beside it;
+    //! seconds and heart rate join them while the wrist is raised.
     private function drawClock(dc as Dc, clock as System.ClockTime, g as Gregorian.Info) as Void {
         dc.drawText(2, 74, Graphics.FONT_NUMBER_THAI_HOT,
             clock.hour.format("%02d") + ":" + clock.min.format("%02d"), LEFT);
@@ -220,17 +221,21 @@ class TacFaceView extends WatchUi.WatchFace {
         var dx = 107 + dc.getTextWidthInPixels(day, Graphics.FONT_NUMBER_MILD) + 4;
         dc.drawText(dx, 100, _val, MONTHS[(g.month as Number) - 1], LEFT);
 
-        // Last row: the local zone on the left, heart rate in the corner.
-        // An offset too long to share the row gives up its "UTC".
+        // Last row: the local zone on the left and, while the wrist is
+        // raised, heart rate in the corner.  An offset too long to share the
+        // row gives up its "UTC" - always, so that the label does not change
+        // shape every time the watch wakes.
         var zone = Fmt.zone(_data.zone);
         if (dc.getTextWidthInPixels(zone, _val) > 35) {
             zone = zone.substring(3, zone.length());
         }
         dc.drawText(108, 114, _val, zone, LEFT);
-        var hr = _data.heartRate;
-        var beats = (hr != null) ? hr.format("%d") : "--";
-        dc.drawText(174, 114, _val, beats, RIGHT);
-        dc.drawText(166 - dc.getTextWidthInPixels(beats, _val), 114, _ico, "J", LEFT);
+        if (_awake) {
+            var hr = _data.heartRate;
+            var beats = (hr != null) ? hr.format("%d") : "--";
+            dc.drawText(174, 114, _val, beats, RIGHT);
+            dc.drawText(166 - dc.getTextWidthInPixels(beats, _val), 114, _ico, "J", LEFT);
+        }
     }
 
     // ------------------------------------------------------------- ground
