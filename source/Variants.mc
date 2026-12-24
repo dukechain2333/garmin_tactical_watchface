@@ -74,10 +74,10 @@ function num(x as Numeric?) as String {
 }
 
 //! Diagnostic build: a burst of lines after each wake-up (is the heading
-//! live? how long does a redraw take?), then one line every ten minutes.  The watch keeps only the last
-//! ~10 kB of log, so lines are terse - and the trace stops for good after
-//! TRACE_LINES lines, so a forgotten diagnostic build does not keep writing
-//! to flash.
+//! live? how long does a redraw take?), then one line every ten minutes.
+//! The watch keeps only the last ~10 kB of log, so lines are terse - and
+//! the trace stops for good after TRACE_LINES lines, so a forgotten
+//! diagnostic build does not keep writing to flash.
 (:diag) const TRACE_LINES = 120;
 
 (:diag)
