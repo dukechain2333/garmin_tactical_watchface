@@ -77,6 +77,9 @@ install: release ## copy the release build to the watch
 install-diag: diag ## install the diagnostic build and enable its log
 	@test -d "$(APPS)" || { echo "No watch at $(WATCH). Connect it over USB first."; exit 1; }
 	cp bin/diag/TACFACE.PRG "$(APPS)/TACFACE.PRG"
+	@# the trace stops after a fixed number of lines; clearing this face's
+	@# own saved data re-arms it (the saved position is simply found again)
+	rm -f "$(APPS)/DATA/TACFACE.DAT" "$(APPS)/DATA/TACFACE.IDX" "$(APPS)/DATA/TACFACE.IMT"
 	touch "$(APPS)/LOGS/TACFACE.TXT"
 	@echo "Installed. Wear it for a while, reconnect, then run: make log"
 

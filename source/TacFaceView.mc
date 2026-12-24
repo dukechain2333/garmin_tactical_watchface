@@ -78,11 +78,11 @@ class TacFaceView extends WatchUi.WatchFace {
     }
 
     function onUpdate(dc as Dc) as Void {
+        traceBegin();
         var clock = System.getClockTime();
         var now = Time.now();
         var d = _data;
         d.update(now.value(), clock);
-        trace(d, _awake, clock);
 
         dc.setColor(_bg, _bg);
         dc.clear();
@@ -102,6 +102,7 @@ class TacFaceView extends WatchUi.WatchFace {
         } else {
             drawMoon(dc, _sx, _sy, 22, d.moon, d.southern);
         }
+        trace(d, _awake, clock);
     }
 
     // ---------------------------------------------------------------- sky

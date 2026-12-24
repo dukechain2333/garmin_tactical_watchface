@@ -46,9 +46,21 @@ function applyDemo(d as FieldData, clock as System.ClockTime) as Void {
 
 // ------------------------------------------------------------------ diag
 
-//! Called on every redraw.  Does nothing in a normal build.
+//! Called at the start of every redraw.  Does nothing in a normal build.
+(:nodiag)
+function traceBegin() as Void {
+}
+
+//! Called at the end of every redraw.  Does nothing in a normal build.
 (:nodiag)
 function trace(d as FieldData, awake as Boolean, clock as System.ClockTime) as Void {
+}
+
+(:diag) var traceT0 as Number = 0;
+
+(:diag)
+function traceBegin() as Void {
+    traceT0 = System.getTimer();
 }
 
 (:diag) var traceLeft as Number = 0;
@@ -62,7 +74,7 @@ function num(x as Numeric?) as String {
 }
 
 //! Diagnostic build: a burst of lines after each wake-up (is the heading
-//! live?), then one line every ten minutes.  The watch keeps only the last
+//! live? how long does a redraw take?), then one line every ten minutes.  The watch keeps only the last
 //! ~10 kB of log, so lines are terse - and the trace stops for good after
 //! TRACE_LINES lines, so a forgotten diagnostic build does not keep writing
 //! to flash.
@@ -104,6 +116,7 @@ function trace(d as FieldData, awake as Boolean, clock as System.ClockTime) as V
         + " a=" + num(d.altitude) + " p=" + num(d.pressure) + " t=" + num(d.trend)
         + " b=" + num(d.battDays) + "/" + d.battPct.format("%.0f")
         + " sr=" + d.sunrise + " ss=" + d.sunset + " z=" + d.zone
+        + " ms=" + (System.getTimer() - traceT0)
         + " mem=" + System.getSystemStats().usedMemory);
 }
 
