@@ -1,4 +1,5 @@
 import Toybox.Activity;
+import Toybox.ActivityMonitor;
 import Toybox.Application;
 import Toybox.Lang;
 import Toybox.Position;
@@ -44,6 +45,9 @@ class FieldData {
     var battPct as Float = 0.0;
     //! True while on the charger.
     var charging as Boolean = false;
+
+    //! Heart rate in beats per minute; null when the watch is not reading one.
+    var heartRate as Number? = null;
 
     //! Sunrise / sunset, minutes after local midnight; null without a
     //! position or during polar day or night.
@@ -102,7 +106,9 @@ class FieldData {
         var info = Activity.getActivityInfo();
         var msl = null;
         var amb = null;
+        var hr = null;
         if (info != null) {
+            hr = info.currentHeartRate;
             if (info.altitude != null) {
                 altitude = info.altitude;
             }
@@ -119,12 +125,19 @@ class FieldData {
         charging = (stats has :charging) && stats.charging;
         battDays = (stats has :batteryInDays) ? stats.batteryInDays : null;
 
-        if (due(now, _minuteAt, 60)) {
+        var minute = due(now, _minuteAt, 60);
+        if (minute) {
             _minuteAt = now;
             updateLocation(info);
             if (altitude == null) {
                 altitude = newestElevation();
             }
+        }
+        // the live reading when there is one, else the newest recorded sample
+        if (hr != null) {
+            heartRate = hr;
+        } else if (minute) {
+            heartRate = lastHeartRate();
         }
 
         // Asleep: reread the histories every 20 minutes.  Awake: only if
@@ -211,6 +224,13 @@ class FieldData {
         _last = null;
         _reduced = false;
         _histAt = 0;
+    }
+
+    //! Most recent heart-rate sample, for when there is no live reading.
+    private function lastHeartRate() as Number? {
+        var s = ActivityMonitor.getHeartRateHistory(1, true).next();
+        var hr = (s != null) ? s.heartRate : null;
+        return (hr != null && hr != ActivityMonitor.INVALID_HR_SAMPLE) ? hr : null;
     }
 
     //! Most recent altitude from the on-board history, for when the live

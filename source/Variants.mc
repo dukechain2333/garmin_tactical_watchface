@@ -42,10 +42,12 @@ function applyDemo(d as FieldData, clock as System.ClockTime) as Void {
     d.moon = (scene == 1) ? 0.08 : 0.36;
     d.battPct = 64.0;
     d.charging = false;
+    d.heartRate = (scene == 1) ? 128 : 62;
     for (var i = 0; i < Baro.BINS; i++) {
         d.graph[i] = Baro.EMPTY;
     }
     if (scene == 2) {
+        d.heartRate = null;
         d.altitude = null;
         d.pressure = null;
         d.trend = null;
@@ -150,7 +152,7 @@ function trace(d as FieldData, awake as Boolean, clock as System.ClockTime) as V
     System.println(clock.hour.format("%02d") + clock.min.format("%02d") + clock.sec.format("%02d")
         + (awake ? " A" : " S")
         + " u=" + (traceT1 - traceT0) + " d=" + (t2 - traceT1)
-        + " mem=" + System.getSystemStats().usedMemory
+        + " mem=" + System.getSystemStats().usedMemory + " hr=" + d.heartRate
         + " a=" + num(d.altitude) + " p=" + num(d.pressure) + " t=" + num(d.trend)
         + " b=" + num(d.battDays) + "/" + d.battPct.format("%.0f")
         + " sr=" + d.sunrise + " ss=" + d.sunset + " z=" + d.zone);

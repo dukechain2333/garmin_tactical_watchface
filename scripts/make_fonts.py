@@ -220,6 +220,15 @@ ICONS = {
 ##...
 #....
 """,
+    # heart rate: small enough to sit in the corner of the time band
+    "J": """
+.##.##.
+#######
+#######
+.#####.
+..###..
+...#...
+""",
 }
 
 
@@ -347,7 +356,7 @@ def preview(fonts, path):
     samples = [
         ("lbl", "UTC+8 hPa m ft d MOON 0123456789 99% 275\u00b0"),
         ("val", "07:33 16:53 WED 23 DEC 1013 -1.2 +0.4 1234"),
-        ("ico", "ABCDEFGHI"),
+        ("ico", "ABCDEFGHIJ"),
     ]
     width = 330
     img = Image.new("L", (width, 60), 0)
